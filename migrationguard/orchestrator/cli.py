@@ -6,6 +6,7 @@ LLM call made, if any -- empty in baseline mode).
 from __future__ import annotations
 
 import ast
+import json
 import os
 import sqlite3
 from datetime import UTC, datetime
@@ -303,6 +304,75 @@ def scan(
         for vr in verifications.values():
             if vr.breaking > 0:
                 raise SystemExit(1)
+
+
+@main.command()
+@click.option(
+    "--path",
+    "scan_path",
+    type=click.Path(exists=True, path_type=Path),
+    default=None,
+    help="File or directory to scan. Default: the bundled demo app. A directory is walked "
+    "recursively for .py files.",
+)
+@click.option(
+    "--sarif",
+    "sarif_out",
+    type=click.Path(path_type=Path),
+    default=None,
+    help="Write results as SARIF 2.1.0 to this file (upload with github/codeql-action to "
+    "show in GitHub code scanning).",
+)
+@click.option("--json", "json_output", is_flag=True, help="Print findings as JSON to stdout.")
+@click.option(
+    "--fail-on-findings",
+    is_flag=True,
+    help="Exit with code 1 if any finding is reported (useful as a CI gate).",
+)
+def security(
+    scan_path: Path | None, sarif_out: Path | None, json_output: bool, fail_on_findings: bool
+) -> None:
+    """Scan for command injection, path traversal, SSRF, unsafe deserialization and XSS.
+
+    A static, multi-rule pass (CWE/OWASP-mapped) that complements the SQL-injection
+    scan -> fix -> verify pipeline of `migrationguard scan`.
+    """
+    from migrationguard.models import SecurityFinding
+    from migrationguard.scanner.sarif import to_sarif_json
+    from migrationguard.scanner.security_rules import scan_security
+
+    files = _resolve_files(scan_path)
+    findings: list[SecurityFinding] = []
+    for file_path in files:
+        display = _display_path(file_path)
+        try:
+            source = file_path.read_text(encoding="utf-8")
+            findings.extend(scan_security(source, display))
+        except (OSError, UnicodeDecodeError, SyntaxError):
+            continue
+
+    if sarif_out is not None:
+        sarif_out.parent.mkdir(parents=True, exist_ok=True)
+        sarif_out.write_text(to_sarif_json(findings), encoding="utf-8")
+
+    if json_output:
+        payload = [f.model_dump() for f in findings]
+        click.echo(json.dumps(payload, indent=2).encode("utf-8"))
+    else:
+        if not findings:
+            click.echo(f"No security findings across {len(files)} file(s).")
+        else:
+            click.echo(f"{len(findings)} security finding(s) across {len(files)} file(s):")
+            for f in findings:
+                click.echo(
+                    f"  {f.file}:{f.line} [{f.rule_id}] {f.vuln_class.value} "
+                    f"({f.cwe}, {f.owasp}) in {f.function}()"
+                )
+        if sarif_out is not None:
+            click.echo(f"SARIF: {sarif_out}")
+
+    if fail_on_findings and findings:
+        raise SystemExit(1)
 
 
 def _resolve_files(scan_path: Path | None) -> list[Path]:

@@ -24,3 +24,26 @@ jobs:
         run: python -m mypy
       - name: Tests
         run: python -m pytest -q
+
+  security-scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # required to upload SARIF to code scanning
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+      - name: Run security scanner (SARIF)
+        # Scans the repo (including the labelled corpus) and writes SARIF. Does not fail the
+        # build on findings; the results populate the Security tab via the upload below.
+        run: python -m migrationguard.orchestrator.cli security --path . --sarif migrationguard.sarif
+      - name: Upload SARIF to code scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: migrationguard.sarif
+          category: migrationguard

@@ -26,6 +26,64 @@ Building a general-purpose migration verifier in 46 hours isn't credible, so thi
 
 The architecture doesn't assume this is the only class MigrationGuard will ever check. `fixgen/` is an interface — anything that produces a `FixCandidate` can be verified — deliberately, so the verifier stays useful regardless of what generated the fix: LatentCode, a different tool, or a human. That's also the honest answer to "isn't this just a smaller LatentCode": MigrationGuard doesn't compete with a migration tool, it sits downstream of one and checks its work.
 
+## Security rules beyond SQL injection
+
+The behavioral scan → fix → verify pipeline above is deliberately scoped to one class
+(SQL injection). Alongside it, a **static multi-rule security scanner**
+(`migrationguard/scanner/security_rules.py`) covers five more classes that an AI migration
+commonly introduces. It is a pure-AST pass — no execution, no LLM — that reports findings
+with a stable rule id, a CWE, an OWASP category, and a confidence, and can emit **SARIF 2.1.0**
+for GitHub code scanning.
+
+```bash
+migrationguard security --path path/to/code            # human-readable list
+migrationguard security --path path/to/code --sarif out.sarif   # upload to code scanning
+migrationguard security --path path/to/code --json     # machine-readable findings
+```
+
+| Rule | Class | CWE | OWASP | Fires on | Does **not** fire on |
+| --- | --- | --- | --- | --- | --- |
+| `MG-CMD-SHELL-TRUE` | Command injection | CWE-78 | A03 Injection | `subprocess.*(dynamic, shell=True)` | arg-vector calls; a static literal command |
+| `MG-CMD-OS-SYSTEM` | Command injection | CWE-78 | A03 Injection | `os.system`/`os.popen(dynamic)` | literal argument |
+| `MG-PATH-OPEN` | Path traversal | CWE-22 | A01 Broken Access Control | `open`/`send_file(dynamic path)` | literal path; join of constants |
+| `MG-SSRF-REQUEST` | SSRF | CWE-918 | A10 SSRF | `requests`/`httpx`/`urlopen(dynamic url)` | literal URL; constant base |
+| `MG-DESER-PICKLE` | Unsafe deserialization | CWE-502 | A08 Integrity Failures | `pickle`/`marshal`/`dill` load(s) | `json.loads` |
+| `MG-DESER-YAML` | Unsafe deserialization | CWE-502 | A08 Integrity Failures | `yaml.load` without a safe Loader | `yaml.safe_load`; `Loader=SafeLoader` |
+| `MG-XSS-MARKUP` | Reflected XSS | CWE-79 | A03 Injection | `Markup(dynamic)` | `Markup(literal)`; `escape(x)` |
+| `MG-XSS-RENDER-STRING` | Reflected XSS | CWE-79 | A03 Injection | `render_template_string(dynamic)` | `render_template("file.html", …)` |
+
+### Measured precision / recall
+
+Each rule has a true-positive and a false-positive control in a labelled corpus
+(`tests/corpus/`, 31 labelled functions); `migrationguard/scanner/evaluation.py` measures the
+scanner against the ground truth in `tests/corpus/labels.json`. These are the actual numbers
+from that corpus (reproduce with `python -m migrationguard.scanner.evaluation`), locked by
+`tests/test_security_corpus_metrics.py`:
+
+| Rule | TP | FP | FN | Precision | Recall | F1 |
+| --- | --- | --- | --- | --- | --- | --- |
+| MG-CMD-OS-SYSTEM | 1 | 0 | 0 | 1.00 | 1.00 | 1.00 |
+| MG-CMD-SHELL-TRUE | 3 | 1 | 1 | 0.75 | 0.75 | 0.75 |
+| MG-DESER-PICKLE | 2 | 0 | 0 | 1.00 | 1.00 | 1.00 |
+| MG-DESER-YAML | 2 | 0 | 0 | 1.00 | 1.00 | 1.00 |
+| MG-PATH-OPEN | 3 | 1 | 0 | 0.75 | 1.00 | 0.86 |
+| MG-SSRF-REQUEST | 4 | 0 | 0 | 1.00 | 1.00 | 1.00 |
+| MG-XSS-MARKUP | 2 | 0 | 0 | 1.00 | 1.00 | 1.00 |
+| MG-XSS-RENDER-STRING | 1 | 0 | 0 | 1.00 | 1.00 | 1.00 |
+| **Overall** | **18** | **2** | **1** | **0.90** | **0.95** | **0.92** |
+
+The non-perfect numbers are the honest point. This scanner has **no dataflow or constant
+propagation**, so:
+- *Two false positives (precision < 1):* a command built from a local variable that is
+  actually bound to a literal, and an `open()` on a path that is validated with an
+  `abspath`/`startswith` check before use. Both are safe, both are conservatively over-flagged.
+- *One false negative (recall < 1):* `shell=True` passed through `**kwargs` instead of as a
+  visible keyword — the command is injectable but the scanner can't see the flag.
+
+These are the classic limits of AST-only matching; closing them needs taint tracking (a real
+next step, out of scope here). The corpus pins them so they stay visible rather than being
+quietly tuned away.
+
 ## Built with LatentCode
 
 LatentCode (LatentForce.ai's coding agent, gateway `latentstack.dev`) shows up in this build in two concrete ways, both visible in git history:
