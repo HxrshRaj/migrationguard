@@ -1,0 +1,42 @@
+{
+  "_comment": "Ground truth for the security-rule precision/recall evaluation. Keys are '<file>::<function>'. Value is the rule id a correct scanner must raise for that function, or 'SAFE' if the function must NOT be flagged. One sink per function keeps matching unambiguous.",
+  "command_injection.py::vuln_shell_fstring": "MG-CMD-SHELL-TRUE",
+  "command_injection.py::vuln_shell_concat": "MG-CMD-SHELL-TRUE",
+  "command_injection.py::vuln_os_system": "MG-CMD-OS-SYSTEM",
+  "command_injection.py::vuln_check_output_format": "MG-CMD-SHELL-TRUE",
+  "command_injection.py::safe_arg_list": "SAFE",
+  "command_injection.py::safe_shell_literal": "SAFE",
+  "command_injection.py::safe_os_system_literal": "SAFE",
+  "command_injection.py::safe_quoted": "SAFE",
+  "command_injection.py::safe_const_var": "SAFE",
+  "command_injection.py::vuln_shell_via_kwargs": "MG-CMD-SHELL-TRUE",
+
+  "path_traversal.py::vuln_open_fstring": "MG-PATH-OPEN",
+  "path_traversal.py::vuln_open_join_user": "MG-PATH-OPEN",
+  "path_traversal.py::vuln_open_concat": "MG-PATH-OPEN",
+  "path_traversal.py::safe_open_literal": "SAFE",
+  "path_traversal.py::safe_open_join_constants": "SAFE",
+  "path_traversal.py::safe_validated_path": "SAFE",
+
+  "ssrf.py::vuln_requests_param": "MG-SSRF-REQUEST",
+  "ssrf.py::vuln_requests_fstring": "MG-SSRF-REQUEST",
+  "ssrf.py::vuln_urlopen_param": "MG-SSRF-REQUEST",
+  "ssrf.py::vuln_requests_concat": "MG-SSRF-REQUEST",
+  "ssrf.py::safe_requests_literal": "SAFE",
+  "ssrf.py::safe_requests_constant_base": "SAFE",
+
+  "deserialization.py::vuln_pickle_loads": "MG-DESER-PICKLE",
+  "deserialization.py::vuln_pickle_load": "MG-DESER-PICKLE",
+  "deserialization.py::vuln_yaml_load": "MG-DESER-YAML",
+  "deserialization.py::vuln_yaml_load_fullloader": "MG-DESER-YAML",
+  "deserialization.py::safe_json_loads": "SAFE",
+  "deserialization.py::safe_yaml_safe_load": "SAFE",
+  "deserialization.py::safe_yaml_safeloader": "SAFE",
+
+  "xss.py::vuln_markup_param": "MG-XSS-MARKUP",
+  "xss.py::vuln_markup_concat": "MG-XSS-MARKUP",
+  "xss.py::vuln_render_template_string": "MG-XSS-RENDER-STRING",
+  "xss.py::safe_markup_literal": "SAFE",
+  "xss.py::safe_escape": "SAFE",
+  "xss.py::safe_render_template": "SAFE"
+}

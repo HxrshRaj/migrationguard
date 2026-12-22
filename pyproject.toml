@@ -60,6 +60,9 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["B011"]
+# The labelled corpus deliberately contains vulnerable and bad-practice code -- that IS the
+# code under test. Don't lint its anti-patterns away, and don't fail on its unused imports.
+"tests/corpus/*" = ["ALL"]
 # The demo app deliberately contains bad-practice string-formatted SQL --
 # that IS the code under test. Don't lint its anti-patterns away.
 "migrationguard/demo/legacy_app.py" = ["UP031", "UP032"]

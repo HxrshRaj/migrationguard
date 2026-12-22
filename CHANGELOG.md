@@ -331,6 +331,28 @@ One fix landed first: probing the gateway showed Gemini 3.1 Pro is a reasoning m
 
 **Evidence / disclosure artifacts** (committed under `artifacts/`, since `out/` is git-ignored): `trajectories-latentstack.jsonl` — the full 39-call disclosure log, every entry `"model": "gemini/gemini-3.1-pro"`, prompt + response + tokens + latency; `report-advanced-latentstack.html` — the rendered report; `run-latentstack.jsonl` — the structured stage log. `REPRODUCTION.md` §4b carries the same numbers in a table.
 
+## 20. Multi-rule security scanner (beyond SQL injection)
+
+Added a static, AST-only security scanner (`scanner/security_rules.py`) covering five more
+classes an AI migration commonly introduces, alongside the existing SQL-injection behavioral
+pipeline: command injection (CWE-78), path traversal (CWE-22), SSRF (CWE-918), unsafe
+deserialization (CWE-502) and reflected XSS in Flask/Jinja (CWE-79). Each rule carries a stable
+id, a CWE and an OWASP 2021 category; a new `migrationguard security` CLI command lists findings
+or writes **SARIF 2.1.0** (`scanner/sarif.py`), and a CI job uploads that SARIF to GitHub code
+scanning.
+
+Every rule keeps the detector's founding principle: a sink with only literal/constant arguments
+is safe and is never flagged — that is what makes precision measurable. A labelled corpus
+(`tests/corpus/`, 31 functions, true-positive and false-positive controls per rule) is scored by
+`scanner/evaluation.py`: **overall precision 0.90, recall 0.95, F1 0.92** (18 TP, 2 FP, 1 FN).
+The non-perfect numbers are deliberate and documented: with no dataflow, the scanner over-flags a
+command built from a literal-bound variable and an `open()` guarded by an `abspath`/`startswith`
+check (2 FP), and misses `shell=True` hidden in `**kwargs` (1 FN). `tests/test_security_corpus_metrics.py`
+pins these so they stay honest.
+
+**Evidence:** 24 new tests (`test_security_rules.py`, `test_sarif.py`,
+`test_security_corpus_metrics.py`); suite 88 → 112; `ruff` and `mypy` clean.
+
 ## Main failure mode
 
 The severity model has exactly three verdict buckets (`identical` / `cosmetic` / `breaking`) and, deliberately, no fourth bucket for "breaking because the fix is *supposed* to change this input's behavior." That interpretation lives one layer up, in the report (a heuristic in baseline mode, an LLM sentence in advanced mode) — never inside the trusted verdict itself. On this demo's migration class that's the right call: folding "is this expected" into the ground-truth verdict would mean trusting a heuristic or a model to decide what counts as a bug, which is exactly the kind of unverifiable confidence this project exists to replace. But it does mean the report currently asks a reviewer to read two things together (the verdict, and its interpretation) rather than one, and on a migration class where divergence is never intentional, that second layer would be pure overhead rather than the load-bearing distinction it is here.

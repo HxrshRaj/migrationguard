@@ -39,6 +39,40 @@ class RiskFinding(BaseModel):
     mode: Mode
 
 
+class VulnClass(str, Enum):
+    """The vulnerability classes the multi-rule security scanner detects, beyond the
+    SQL-injection pattern the behavioral pipeline handles (RiskFinding/PatternType)."""
+
+    SQL_INJECTION = "sql_injection"
+    COMMAND_INJECTION = "command_injection"
+    PATH_TRAVERSAL = "path_traversal"
+    SSRF = "ssrf"
+    UNSAFE_DESERIALIZATION = "unsafe_deserialization"
+    REFLECTED_XSS = "reflected_xss"
+
+
+class SecurityFinding(BaseModel):
+    """A static security finding from the multi-rule scanner (scanner/security_rules.py).
+
+    Deliberately separate from RiskFinding: RiskFinding feeds the SQL-specific
+    scan -> fix -> differential-verify pipeline, whereas these findings carry the metadata
+    (CWE, OWASP category, rule id) needed for SARIF / GitHub code scanning. Each is a pure
+    AST match with a true-positive/false-positive boundary measured on a labelled corpus.
+    """
+
+    rule_id: str  # stable id, e.g. "MG-CMD-SHELL-TRUE"
+    vuln_class: VulnClass
+    cwe: str  # e.g. "CWE-78"
+    owasp: str  # e.g. "A03:2021-Injection"
+    file: str
+    function: str
+    line: int
+    column: int = 0
+    code_snippet: str
+    message: str
+    confidence: float = Field(ge=0.0, le=1.0)
+
+
 class FixCandidate(BaseModel):
     finding_id: str
     function: str
